@@ -4,7 +4,8 @@ Overlay für OBS (Browserquelle), das deinen laufenden Steam-Download live im St
 
 Hinweis: Dieses Projekt wurde vom Autor in der Praxis getestet. Der Code ist vollständig einsehbar. Bitte prüfe ihn, bevor du ihn ausführst.
 
-<!-- Eigene Bilder hier einfügen, z. B. in den Ordner docs/ legen und so einbinden: --> <!-- Overlay --> <!-- Abschluss mit Konfetti -->
+![Overlay](docs/overlay.jpeg)  
+![Abschluss mit Konfetti](docs/konfetti.jpeg) 
 
 ## Nutzen
 
