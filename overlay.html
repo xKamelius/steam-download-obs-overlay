@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Steam Download</title>
+<style>
+  :root { --accent:#66c0f4; --dark:15,18,24; }
+  html,body { margin:0; background:transparent; font-family:"Segoe UI",Arial,sans-serif; color:#fff; }
+  #card { position:relative; width:760px; margin:10px; border-radius:12px; overflow:hidden;
+          background:rgb(var(--dark)); border:1px solid rgba(102,192,244,.35);
+          transition:opacity .6s, transform .6s; }
+  #card.hidden { opacity:0; transform:translateY(10px); }
+  /* Spielbanner rechts, laeuft nach links in dunkel aus */
+  #bg { position:absolute; inset:0; background-size:cover; background-position:center; opacity:.55; }
+  #card::after { content:""; position:absolute; inset:0;
+    background:linear-gradient(90deg, rgba(var(--dark),.97) 0%, rgba(var(--dark),.82) 40%, rgba(var(--dark),.25) 100%); }
+  .content { position:relative; z-index:1; padding:14px 18px 12px; }
+  .row { display:flex; justify-content:space-between; align-items:baseline; gap:12px; }
+  #name { font-size:21px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-shadow:0 1px 4px #000; }
+  #pct { font-size:24px; font-weight:700; color:var(--accent); text-shadow:0 1px 4px #000; }
+  .bar { height:12px; margin:9px 0 7px; border-radius:6px; background:rgba(255,255,255,.14); overflow:hidden; }
+  #fill { height:100%; width:0; background:linear-gradient(90deg,#1a9fff,#66c0f4); transition:width .5s linear; }
+  .meta { font-size:14px; color:#cfd9e3; text-shadow:0 1px 3px #000; }
+  .graphwrap { position:relative; margin-top:8px; height:96px; }
+  body { padding-top:68px; }
+  canvas { width:100%; height:100%; display:block; }
+  /* Abschluss-Banner ueber dem Download */
+  #done { position:absolute; top:6px; left:10px; width:760px; height:54px; box-sizing:border-box; border-radius:12px;
+          display:flex; align-items:center; justify-content:center; gap:12px; font-size:22px; font-weight:700;
+          background:linear-gradient(90deg,rgba(40,150,70,.92),rgba(102,192,244,.92),rgba(40,150,70,.92));
+          border:1px solid rgba(255,255,255,.5); box-shadow:0 4px 18px rgba(0,0,0,.45); text-shadow:0 1px 3px rgba(0,0,0,.6);
+          opacity:0; transform:translateY(-20px) scale(.97); transition:opacity .5s, transform .5s; pointer-events:none; }
+  #done.show { opacity:1; transform:none; }
+  #done small { font-size:15px; font-weight:500; opacity:.9; }
+  #confetti { position:fixed; left:0; top:0; width:100vw; height:100vh; pointer-events:none; z-index:10; }
+  #peak { position:absolute; right:6px; top:2px; font-size:12px; color:#9fb3c4; }
+  #legend { position:absolute; left:6px; top:2px; font-size:12px; color:#9fb3c4; }
+  #legend i { display:inline-block; width:9px; height:9px; margin-right:5px; background:var(--accent); border-radius:2px; }
+</style></head><body>
+<canvas id="confetti"></canvas>
+<div id="done"><span>🎉</span><span id="doneText">Download abgeschlossen!</span><span>🎊</span></div>
+<div id="card" class="hidden">
+  <div id="bg"></div>
+  <div class="content">
+    <div class="row"><div id="name">–</div><div id="pct">0%</div></div>
+    <div class="bar"><div id="fill"></div></div>
+    <div class="row meta"><span id="size"></span><span id="speed"></span><span id="eta"></span></div>
+    <div class="graphwrap"><canvas id="graph"></canvas><div id="legend"><i></i>Netzwerk &nbsp; <i style="background:#5ec44f"></i>Festplatte</div><div id="peak"></div></div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const fmtB = b => b >= 1e9 ? (b/1e9).toFixed(2)+" GB" : (b/1e6).toFixed(0)+" MB";
+const fmtT = s => (s>=3600 ? Math.floor(s/3600)+" h " : "") + Math.max(1,Math.floor(s%3600/60))+" min";
+let curApp = null, lastFinish = 0;
+
+// ---- Konfetti (Emojis + bunte Schnipsel) ----
+const cv = $("confetti"), cx = cv.getContext("2d");
+let parts = [], raf = null;
+const EMOJI = ["🎉","🎊","✨","🥳","⭐","🎈"], COLORS = ["#ff4d6d","#ffd166","#06d6a0","#66c0f4","#c77dff","#fff"];
+function resize() { cv.width = innerWidth; cv.height = innerHeight; }
+addEventListener("resize", resize); resize();
+// Emojis und Schnipsel einmal vorab in kleine Sprites zeichnen -> pro Frame nur noch drawImage (viel schneller als fillText)
+const SIZE = 32;
+function sprite(draw) { const c = document.createElement("canvas"); c.width = c.height = SIZE; draw(c.getContext("2d")); return c; }
+const SPRITES = EMOJI.map(e => sprite(g => { g.font = "26px 'Segoe UI Emoji','Apple Color Emoji',sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(e, SIZE/2, SIZE/2 + 1); }))
+  .concat(COLORS.map(col => sprite(g => { g.fillStyle = col; g.fillRect(4, 11, 24, 10); })));
+function burst(n) {
+  for (let i = 0; i < n; i++) {
+    const k = (Math.random()*SPRITES.length)|0, isEmoji = k < EMOJI.length;
+    parts.push({ x: 40 + Math.random()*Math.min(innerWidth-80, 760), y: 40,
+      vx: (Math.random()-.5)*9, vy: -3 - Math.random()*8, g: .22 + Math.random()*.12,
+      rot: Math.random()*6.28, vr: (Math.random()-.5)*.3, life: 0, max: 200 + Math.random()*100,
+      k, s: isEmoji ? 22 + Math.random()*12 : 11 + Math.random()*5 });
+  }
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(step); }
+}
+let last = 0;
+function step(now) {
+  const dt = Math.min(2.5, (now - last) / 16.667); last = now;  // framerate-unabhaengig: gleiche Geschwindigkeit bei 30/60 fps
+  cx.clearRect(0, 0, cv.width, cv.height);
+  parts = parts.filter(p => p.life < p.max && p.y < cv.height + 40);
+  for (const p of parts) {
+    p.life += dt; p.vy += p.g*dt; p.vx *= Math.pow(.995, dt); p.x += p.vx*dt; p.y += p.vy*dt; p.rot += p.vr*dt;
+    const a = Math.min(1, (p.max - p.life) / 50), c = Math.cos(p.rot), s = Math.sin(p.rot);
+    cx.globalAlpha = a < 1 ? a : 1;
+    cx.setTransform(c, s, -s, c, p.x, p.y);
+    cx.drawImage(SPRITES[p.k], -p.s/2, -p.s/2, p.s, p.s);
+  }
+  cx.setTransform(1, 0, 0, 1, 0, 0); cx.globalAlpha = 1;
+  raf = parts.length ? requestAnimationFrame(step) : null;
+  if (!raf) cx.clearRect(0, 0, cv.width, cv.height);
+}
+function celebrate() { burst(45); setTimeout(() => burst(35), 900); setTimeout(() => burst(30), 1900); }
+
+function setBanner(appid) {
+  if (appid === curApp) return; curApp = appid;
+  const base = "https://cdn.cloudflare.steamstatic.com/steam/apps/"+appid+"/";
+  const img = new Image();
+  img.onload = () => $("bg").style.backgroundImage = "url("+img.src+")";
+  img.onerror = () => { if (!img.dataset.f) { img.dataset.f=1; img.src = base+"header.jpg"; } };
+  img.src = base+"library_hero.jpg";
+  $("bg").style.backgroundImage = "none";
+}
+
+function drawGraph(h, dk) {
+  dk = dk || [];
+  const c = $("graph"), dpr = window.devicePixelRatio || 1;
+  const W = c.clientWidth, H = c.clientHeight;
+  if (c.width !== Math.round(W*dpr) || c.height !== Math.round(H*dpr)) { c.width = W*dpr; c.height = H*dpr; }
+  c.getContext("2d").setTransform(1, 0, 0, 1, 0, 0); c.getContext("2d").clearRect(0, 0, c.width, c.height);
+  const g = c.getContext("2d"); g.scale(dpr, dpr);
+  const N = 120, top = 20, bot = H-2;
+  const peak = Math.max(...h, ...dk, 1e6), max = peak*1.15;
+  g.strokeStyle = "rgba(255,255,255,.08)"; g.lineWidth = 1;
+  for (let i=0;i<=3;i++){ const y = top+(bot-top)*i/3; g.beginPath(); g.moveTo(0,y); g.lineTo(W,y); g.stroke(); }
+  if (h.length > 1) {
+    const x = i => W - (h.length-1-i)/(N-1)*W, y = v => bot-(bot-top)*v/max;
+    g.beginPath(); g.moveTo(x(0), bot);
+    h.forEach((v,i) => g.lineTo(x(i), y(v)));
+    g.lineTo(x(h.length-1), bot); g.closePath();
+    const gr = g.createLinearGradient(0,top,0,bot);
+    gr.addColorStop(0,"rgba(102,192,244,.65)"); gr.addColorStop(1,"rgba(26,159,255,.05)");
+    g.fillStyle = gr; g.fill();
+    g.beginPath(); h.forEach((v,i) => i ? g.lineTo(x(i),y(v)) : g.moveTo(x(i),y(v)));
+    g.strokeStyle = "#66c0f4"; g.lineWidth = 2; g.lineJoin = "round"; g.stroke();
+  }
+  if (dk.length > 1) {  // Festplatte (wie bei Steam: gruene Linie)
+    const x = i => W - (dk.length-1-i)/(N-1)*W, y = v => bot-(bot-top)*v/max;
+    g.beginPath(); dk.forEach((v,i) => i ? g.lineTo(x(i),y(v)) : g.moveTo(x(i),y(v)));
+    g.strokeStyle = "#5ec44f"; g.lineWidth = 2; g.lineJoin = "round"; g.stroke();
+  }
+  $("peak").textContent = "Spitze "+(peak/1e6).toFixed(1)+" MB/s";
+}
+
+async function tick() {
+  try {
+    // Vorschau ohne echten Download: http://localhost:8765/?demo  (Konfetti alle 25 s)
+    const s = /demo/.test(location.search)
+      ? { active:true, finished:true, appid:"1190970", name:"House Flipper 2", total:5277690960,
+          celebrate:{ at:Math.floor(Date.now()/25000), name:"House Flipper 2" },
+          history:Array.from({length:90},(_,i)=>1e8*Math.abs(Math.sin(i/9))) }
+      : await (await fetch("/api/status")).json();
+    // Abschluss-Banner + Konfetti: unabhaengig davon, was die Karte gerade zeigt (auch wenn schon das naechste Spiel laeuft)
+    const cb = s.celebrate;
+    $("done").classList.toggle("show", !!cb);
+    if (cb) {
+      if (cb.at !== lastFinish) { lastFinish = cb.at; celebrate(); }
+      $("doneText").innerHTML = "Download abgeschlossen! <small>" + String(cb.name).replace(/</g,"&lt;") + " ist bereit</small>";
+    }
+    $("card").classList.toggle("hidden", !s.active);
+    if (!s.active) return;
+    if (s.finished) {
+      setBanner(s.appid);
+      $("name").textContent = s.name;
+      $("pct").textContent = "100%";
+      $("fill").style.width = "100%";
+      $("size").textContent = s.total ? fmtB(s.total) + " / " + fmtB(s.total) : "";
+      $("speed").textContent = "Fertig installiert";
+      $("eta").textContent = "";
+      drawGraph(s.history || []);
+      return;
+    }
+    setBanner(s.appid);
+    $("name").textContent = s.name;
+    $("pct").textContent = s.total ? s.percent.toFixed(1)+"%" : "…";
+    $("fill").style.width = s.percent+"%";
+    $("size").textContent = s.total ? fmtB(s.done)+" / "+fmtB(s.total) : "Wird vorbereitet…";
+    $("speed").textContent = s.paused ? "Pausiert" : "";  // Geschwindigkeit steht im Graphen
+    $("eta").textContent = s.eta!=null && !s.paused ? "noch "+fmtT(s.eta) : "";
+    drawGraph(s.history || [], s.disk_history || []);
+  } catch(e) { $("card").classList.add("hidden"); }
+}
+tick(); setInterval(tick, 500);
+</script></body></html>

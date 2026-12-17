@@ -1,0 +1,155 @@
+==========================================================
+  STEAM-DOWNLOAD-OVERLAY FÜR OBS
+==========================================================
+
+Was ist das?
+  Eine Anzeige für deinen Stream, die zeigt, was Steam gerade herunterlädt:
+  Spielname, Fortschrittsbalken, Prozent, Restzeit und einen Graphen mit
+  Netzwerk- und Festplattengeschwindigkeit. Mit dem Bild des Spiels im
+  Hintergrund. Ist der Download fertig, gibt es einen Glückwunsch-Banner
+  mit Konfetti.
+
+  Alles läuft nur auf deinem eigenen PC. Es wird nichts hochgeladen oder
+  an andere gesendet. (Nur das Spielbild wird von Steams Server geladen.)
+  Nur für Windows.
+
+
+----------------------------------------------------------
+  TEIL 1: EINMALIG VORBEREITEN (ca. 5 Minuten)
+----------------------------------------------------------
+
+SCHRITT 1 - Python installieren
+  Python ist ein kostenloses Programm, das dieses Overlay zum Laufen braucht.
+
+  a) Öffne im Browser:  https://www.python.org/downloads/
+  b) Klicke auf den gelben Knopf "Download Python 3.12.x" (oder 3.13).
+  c) Starte die heruntergeladene Datei.
+  d) WICHTIG: Setze unten im Fenster den Haken bei
+         "Add python.exe to PATH"
+     Ohne diesen Haken funktioniert es nicht!
+  e) Klicke auf "Install Now" und warte, bis "Setup was successful" steht.
+
+SCHRITT 2 - Dieses Paket entpacken
+  Rechtsklick auf die ZIP-Datei -> "Alle extrahieren...".
+  Wähle einen festen Ort, zum Beispiel "Dokumente".
+  Der Ordner "Steam-Download-Overlay" darf danach nicht mehr verschoben
+  oder gelöscht werden. Nicht direkt aus der ZIP-Datei starten!
+
+
+----------------------------------------------------------
+  TEIL 2: OVERLAY STARTEN
+----------------------------------------------------------
+
+Es gibt zwei Wege. Nimm Weg A zum Ausprobieren. Weg B ist bequemer, wenn
+alles läuft.
+
+WEG A - Per Doppelklick (einfach)
+  1. Öffne den Ordner "Steam-Download-Overlay".
+  2. Doppelklick auf  "Overlay-starten.bat"
+     (Windows warnt eventuell: "Der Computer wurde durch Windows geschützt".
+      Dann auf "Weitere Informationen" -> "Trotzdem ausführen" klicken.
+      Die Datei ist ein reiner Textbefehl, du kannst sie mit Notepad lesen.)
+  3. Ein schwarzes Fenster öffnet sich. Dort steht:
+         Overlay: http://localhost:8765/
+     Dieses Fenster muss WÄHREND DES STREAMS OFFEN BLEIBEN
+     (du kannst es minimieren). Zum Beenden: Fenster schließen.
+  4. Das musst du vor jedem Stream wiederholen.
+
+WEG B - Automatisch mit OBS (empfohlen, einmalig einrichten)
+  Dann startet das Overlay von selbst mit OBS und endet auch mit OBS.
+
+  1. OBS öffnen -> oben Menü "Werkzeuge" -> "Skripte".
+  2. Reiter "Python-Einstellungen":
+     Klicke auf "Durchsuchen" und wähle den Python-Ordner. Er liegt meist hier:
+         C:\Users\DEIN-NAME\AppData\Local\Programs\Python\Python312
+     (DEIN-NAME ist dein Windows-Benutzername. Falls du den Ordner nicht
+      siehst: im Explorer oben "Ansicht -> Anzeigen -> Ausgeblendete
+      Elemente" einschalten.)
+     Darunter muss stehen: "Geladene Python-Version: 3.12"
+  3. OBS einmal komplett schließen und neu öffnen.
+  4. Wieder "Werkzeuge" -> "Skripte" -> Reiter "Skripte".
+  5. Unten auf das "+" klicken und die Datei "obs_launcher.py" aus dem
+     Ordner "Steam-Download-Overlay" auswählen.
+  6. Klicke unten auf "Skriptlog". Dort steht jetzt:
+         Overlay-Server gestartet
+  Fertig! Im Skript musst du nichts einstellen.
+
+  Hinweis: Wenn du Weg B nutzt, brauchst du "Overlay-starten.bat" nicht mehr.
+  Nutze nie beides gleichzeitig.
+
+
+----------------------------------------------------------
+  TEIL 3: IN OBS ANZEIGEN
+----------------------------------------------------------
+
+  1. Im Feld "Quellen" auf "+" klicken -> "Browser".
+  2. "Neu erstellen", einen Namen eingeben (z.B. "Steam Download"), OK.
+  3. Diese Werte eintragen:
+         URL:      http://localhost:8765/
+         Breite:   800
+         Höhe:     330
+         FPS:      60  (bei "Benutzerdefinierte Bildrate verwenden")
+     Alles andere so lassen. Mit OK bestätigen.
+  4. Verschiebe und skaliere die Anzeige im Vorschaubild, wie du möchtest.
+     (Der Hintergrund ist durchsichtig, nur die Karte ist sichtbar.)
+
+  WICHTIG: Die Anzeige ist unsichtbar, solange Steam nichts herunterlädt!
+  Das ist normal. Sie erscheint von selbst, sobald ein Download läuft, und
+  verschwindet danach wieder.
+
+  So testest du es ohne Download:
+  Trage bei der Browser-Quelle kurz diese URL ein:
+         http://localhost:8765/?demo
+  Dann siehst du die Fertig-Anzeige mit Banner und Konfetti (alle 25 Sekunden).
+  Danach wieder auf  http://localhost:8765/  zurückstellen!
+
+
+----------------------------------------------------------
+  HILFE, ES FUNKTIONIERT NICHT
+----------------------------------------------------------
+
+"Das schwarze Fenster geht sofort wieder zu" oder
+"python wurde nicht gefunden"
+   -> Python ist nicht richtig installiert. Installiere es neu (Teil 1,
+      Schritt 1) und setze den Haken bei "Add python.exe to PATH".
+      Danach den PC neu starten.
+
+"OBS-Skript: Skript lädt nicht / kein Eintrag im Skriptlog"
+   -> Bei "Python-Einstellungen" ist der Ordner nicht gesetzt oder falsch.
+      Nach dem Setzen OBS neu starten (Teil 2, Weg B, Schritt 2 und 3).
+
+Die Browser-Quelle bleibt leer oder grau
+   -> Der Server läuft nicht. Prüfe: Öffne im normalen Browser
+         http://localhost:8765/api/status
+      Dort muss Text erscheinen (z.B. {"active": false}). Wenn nicht,
+      starte das Overlay (Teil 2).
+
+"Port 8765 ist belegt"
+   -> Das Overlay läuft schon (vielleicht doppelt, z.B. per Doppelklick UND
+      per OBS-Skript). Schließe das schwarze Fenster oder starte den PC neu.
+
+Nichts erscheint trotz Download
+   -> Steam wurde evtl. nicht automatisch gefunden (anderer Ordner).
+      Rechtsklick auf "Overlay-starten.bat" -> "Bearbeiten". In der Zeile
+         set "STEAM="
+      deinen Steam-Ordner eintragen, z.B.:
+         set "STEAM=D:\Games\Steam"
+      Speichern. Bei Weg B: im OBS-Skript bei "Steam-Ordner" eintragen.
+   -> Wichtig: Es wird nur ein Download angezeigt, der WÄHREND das Overlay
+      läuft startet oder läuft. Pausierte Downloads erscheinen als "Pausiert".
+
+Das Spielbild fehlt
+   -> Es wird aus dem Internet geladen. Ohne Internet bleibt der Hintergrund
+      dunkel. Sonst ist alles in Ordnung.
+
+Die Prozentzahl weicht leicht von Steam ab
+   -> Steam meldet seinen Fortschritt nur ruckweise. Das Overlay rechnet
+      dazwischen live mit. Kleine Abweichungen sind normal.
+
+
+----------------------------------------------------------
+  ANPASSEN (für Fortgeschrittene)
+----------------------------------------------------------
+  Farben, Größen und Schrift stehen oben in der Datei "overlay.html"
+  (mit Notepad öffnen, Bereich <style>). Danach in OBS bei der Quelle auf
+  "Cache der aktuellen Seite aktualisieren" klicken.
