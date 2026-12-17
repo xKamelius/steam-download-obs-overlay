@@ -5,7 +5,7 @@ Overlay für OBS (Browserquelle), das deinen laufenden Steam-Download live im St
 Hinweis: Dieses Projekt wurde vom Autor in der Praxis getestet. Der Code ist vollständig einsehbar. Bitte prüfe ihn, bevor du ihn ausführst.
 
 ![Overlay](docs/overlay.jpeg)  
-![Abschluss mit Konfetti](docs/konfetti.jpeg) 
+![Abschluss mit Konfetti](docs/konfetti.gif) 
 
 ## Nutzen
 
